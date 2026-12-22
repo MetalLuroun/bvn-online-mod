@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<application xmlns="http://ns.adobe.com/air/application/50.2">
+  <id>org.example.BvnOnlineMod</id>
+  <versionNumber>0.1.0</versionNumber>
+  <filename>BvnOnlineMod</filename>
+  <initialWindow>
+    <content>Arena.swf</content>
+    <title>BVN Online Mod</title>
+    <visible>true</visible>
+    <width>800</width>
+    <height>600</height>
+    <renderMode>cpu</renderMode>
+  </initialWindow>
+  <supportedProfiles>extendedDesktop</supportedProfiles>
+</application>

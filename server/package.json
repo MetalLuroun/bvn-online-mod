@@ -1,0 +1,7 @@
+{
+  "name": "bvn-mod-signaling",
+  "private": true,
+  "type": "module",
+  "scripts": {"start":"node index.mjs", "test":"node --test rooms.test.mjs"},
+  "dependencies": {"ws": "8.23.4"}
+}

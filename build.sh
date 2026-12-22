@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+: "${FLEX_HOME:?Set FLEX_HOME to a Flex SDK with AIR support}"
+mkdir -p out
+compiler() {
+    tool=$1
+    shift
+    java -Xmx750m -Djava.awt.headless=true -Dapplication.home="$FLEX_HOME" -jar "$FLEX_HOME/lib/$tool.jar" +configname=air -swf-version=50 "$@"
+}
+compiler compc -source-path=menu/external -include-classes net.play5d.game.bvn.win.GameInterfaceManager net.play5d.game.bvn.win.input.GameSocketInput -output=out/menu-api.swc
+compiler mxmlc -external-library-path+=out/menu-api.swc -output=out/MenuAddon.swf menu/src/MenuAddon.as
+compiler mxmlc -output=out/Arena.swf air/Arena.as
+case "${GOOS:-$(go env GOOS)}" in
+    windows) name=dvn-net.exe ;;
+    *) name=dvn-net ;;
+esac
+(cd bridge && go build -trimpath -buildvcs=false -o "../out/$name" .)

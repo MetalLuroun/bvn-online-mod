@@ -1,0 +1,11 @@
+out/
+node_modules/
+.env*
+*.pem
+*.key
+*.swf
+*.air
+*.zip
+*.exe
+*.log
+.DS_Store
