@@ -1,5 +1,7 @@
 package {
     import flash.desktop.NativeApplication;
+    import flash.desktop.Clipboard;
+    import flash.desktop.ClipboardFormats;
     import flash.display.*;
     import flash.events.*;
     import flash.media.*;
@@ -8,43 +10,51 @@ package {
 
     [SWF(width="800",height="600",backgroundColor="#000000",frameRate="60")]
     public final class Arena extends Sprite {
-        private var game:Loader=new Loader(), ui:RoomUI, match:OriginalMatch, bridge:NetBridge;
+        private var game:Loader, ui:RoomUI, match:OriginalMatch, bridge:NetBridge;
+        private var host:Stage, lastWatch:int;
         private var inMenu:Boolean,linked:Boolean,leaving:Boolean,attempt:Boolean,helperFailed:Boolean;
         private var connectAt:int,backAt:int,nextBind:int;
         private var f2:Boolean=false,scene:String="";
 
-        public function Arena(){
-            stage.scaleMode=StageScaleMode.SHOW_ALL;stage.align="";
-            addChild(game);
+        public function Arena(pluginStage:Stage=null){
+            host=pluginStage||stage;
+            if(!pluginStage){
+                host.scaleMode=StageScaleMode.SHOW_ALL;host.align="";
+                game=new Loader();
+                addChild(game);
+                game.contentLoaderInfo.addEventListener(IOErrorEvent.IO_ERROR,function(e:IOErrorEvent):void{
+                    fail("未找到原版游戏，请检查游戏目录。");
+                });
+            }
             match=new OriginalMatch(game,send,fromMatch,open);
-            ui=new RoomUI(stage,match,command);
-            game.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR,runtimeError);
-            game.contentLoaderInfo.addEventListener(IOErrorEvent.IO_ERROR,function(e:IOErrorEvent):void{
-                fail("未找到原版游戏，请重新解压完整客户端。");
-            });
-            stage.addEventListener(KeyboardEvent.KEY_DOWN,onKey,false,200000);
-            stage.addEventListener(KeyboardEvent.KEY_DOWN,onKey,true,200000);
-            stage.addEventListener(KeyboardEvent.KEY_UP,onUp,false,200000);
-            stage.addEventListener(KeyboardEvent.KEY_UP,onUp,true,200000);
+            ui=new RoomUI(host,match,command);
+            host.addEventListener(KeyboardEvent.KEY_DOWN,onKey,false,200000);
+            host.addEventListener(KeyboardEvent.KEY_DOWN,onKey,true,200000);
+            host.addEventListener(KeyboardEvent.KEY_UP,onUp,false,200000);
+            host.addEventListener(KeyboardEvent.KEY_UP,onUp,true,200000);
             NativeApplication.nativeApplication.addEventListener(Event.EXITING,close);
-            bridge=new NetBridge(fromNet);
-            game.load(new URLRequest("launch.swf"));
-            setInterval(watch,100);
+            bridge=new NetBridge(fromNet,!game);
+            if(game)game.load(new URLRequest("launch.swf"));
+            host.addEventListener(Event.ENTER_FRAME,update);
         }
         private function close(e:Event=null):void{if(bridge)bridge.close()}
-        private function runtimeError(e:UncaughtErrorEvent):void{
+        private function update(e:Event):void{
+            var now:int=getTimer();
+            if(now-lastWatch<100)return;
+            lastWatch=now;
+            watch();
         }
         private function open():void{
             if(inMenu)return;
             inMenu=true;
-            if(helperFailed){bridge=new NetBridge(fromNet);helperFailed=false}
+            if(helperFailed){bridge=new NetBridge(fromNet,!game);helperFailed=false}
             if(!bridge.available)bridge.start();
             ui.networkMenu();
         }
         private function onKey(e:KeyboardEvent):void{
-            if(e.keyCode==122){
+            if(e.keyCode==122&&(game||inMenu)){
                 e.stopImmediatePropagation();
-                try{stage.displayState=stage.displayState==StageDisplayState.NORMAL?StageDisplayState.FULL_SCREEN_INTERACTIVE:StageDisplayState.NORMAL}catch(err:Error){}
+                try{host.displayState=host.displayState==StageDisplayState.NORMAL?StageDisplayState.FULL_SCREEN_INTERACTIVE:StageDisplayState.NORMAL}catch(err:Error){}
                 return;
             }
             if(!inMenu)return;
@@ -59,7 +69,7 @@ package {
             }
             if(ui.key(e))e.stopImmediatePropagation();
         }
-        private function onUp(e:KeyboardEvent):void{if(e.keyCode==113)f2=false}
+        private function onUp(e:KeyboardEvent):void{if(e.keyCode==113)f2=false;ui.routes.released(e.keyCode)}
         private function watch():void{
             try{
                 if(!match.ready){match.boot();return}
@@ -93,11 +103,28 @@ package {
             if(leaving)return;
             try{
                 switch(action){
+                case "configure":
+                    if(attempt||!inMenu)return;
+                    if(!bridge.available){ui.banner("联机程序暂未启动，请检查 BVN-Online 文件夹");return}
+                    // A paste is an explicit user action. Never poll the
+                    // clipboard or pass unrelated clipboard data to the helper.
+                    var raw:String=Clipboard.generalClipboard.getData(ClipboardFormats.TEXT_FORMAT) as String;
+                    if(raw)raw=raw.replace(/^[\s\uFEFF]+|[\s\uFEFF]+$/g,"");
+                    if(!raw||raw.indexOf("BVN1|")!=0||raw.length>3000||/[^\x21-\x7e]/.test(raw)){
+                        ui.banner("请先复制服主发来的整行 BVN1 连接码，再按 V。",4200);return;
+                    }
+                    send({t:"configure",text:raw});return;
+                case "probe":
+                    if(attempt||!inMenu||!bridge.available){ui.routes.probeFailed();return}
+                    send({t:"probe",seq:ui.routes.request});return;
+                case "cancelProbe":
+                    if(bridge.available)send({t:"cancelProbe"});return;
                 case "create":case "join":
                     if(attempt||!inMenu)return;
                     if(!bridge.available){ui.banner("联机组件未就绪，请稍后重试");return}
+                    if(!ui.routes.configured){ui.banner("请先按 V 导入服务器连接码。");return}
                     attempt=true;connectAt=getTimer();ui.wait(action=="create");
-                    send({t:action,code:action=="create"?"":ui.code});return;
+                    send({t:action,p2p:ui.routes.p2p,code:action=="create"?"":ui.code});return;
                 case "start":
                     if(match.canStart){match.start();ui.dropToast()}return;
                 case "leave":leave("");return;
@@ -114,11 +141,18 @@ package {
             try{
                 if(m.t=="left"){leaving=false;return}
                 if(m.t=="hello")return;
+                if(m.t=="profile"){
+                    ui.routes.profile(m.code?String(m.code):"");
+                    if(m.text&&inMenu)ui.banner(String(m.text),4300);
+                    return;
+                }
+                if(m.t=="probe"){ui.routes.result(m);return}
                 if(m.t=="error"){
                     // A connection error can be queued just before the user
                     // presses Esc. A live helper still acknowledges the leave.
                     if(leaving&&bridge.available)return;
                     leaving=false;helperFailed=!bridge.available;
+                    if(helperFailed)ui.routes.profile("");
                     if(attempt)leave(String(m.text),false);
                     else if(inMenu)ui.banner(String(m.text),5200);
                     return;
@@ -132,13 +166,17 @@ package {
                         connectAt=0;match.openRoom(true,ui.code);
                     }
                     break;
-                case "negotiating":connectAt=getTimer();break;
+                case "negotiating":
+                    connectAt=getTimer();ui.routes.route=String(m.route);ui.ping();break;
                 case "online":
+                    ui.routes.route=String(m.route);
                     linked=true;ui.online=true;ui.ping();connectAt=getTimer();
                     if(!ui.lead)match.openRoom(false,ui.code);
                     match.connected();
                     break;
-                case "stats":ui.rtt=int(m.ms);ui.ping();break;
+                case "stats":
+                    ui.routes.route=String(m.route);ui.routes.variation=int(m.variation);
+                    ui.rtt=int(m.ms);ui.ping();break;
                 case "dial":match.dial(int(m.tcp),int(m.udp));break;
                 case "detached":
                     if(nextBind<0)nextBind=getTimer()+480;

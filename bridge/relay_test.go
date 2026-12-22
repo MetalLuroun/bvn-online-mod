@@ -49,11 +49,11 @@ func TestPrivateRoomRejectsOtherBuild(t *testing.T) {
 func TestOnlyExpectedRelay(t *testing.T) {
 	t.Setenv("DVN_RELAY_IPS", "192.0.2.10")
 	valid := "a=candidate:321 1 udp 21 192.0.2.10 49161 typ relay raddr 0.0.0.0 rport 0\r\n"
-	if !relayDescription(valid) {
+	if !(*serverProfile)(nil).validDescription(testSDP(valid), false) {
 		t.Fatal("TURN candidate rejected")
 	}
 	for _, v := range []string{"", valid + "a=candidate:1 1 udp 50 192.0.2.20 80 typ host\n", "a=candidate:1 1 udp 2 192.0.2.20 52 typ relay"} {
-		if relayDescription(v) {
+		if (*serverProfile)(nil).validDescription(testSDP(v), false) {
 			t.Fatal("non-relay candidate accepted")
 		}
 	}

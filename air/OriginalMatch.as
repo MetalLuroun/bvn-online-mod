@@ -38,7 +38,7 @@ package {
         public function boot():void{
             if(!initialized){
                 try{
-                    domain=view.contentLoaderInfo.applicationDomain;
+                    domain=view?view.contentLoaderInfo.applicationDomain:ApplicationDomain.currentDomain;
                     if(!domain||!domain.hasDefinition("net.play5d.game.bvn::MainGame"))return;
                     main=api("::MainGame");stages=main.stageCtrl;
                     if(!stages)return;
@@ -55,7 +55,8 @@ package {
             }
             if(!loadingAddon){
                 loadingAddon=true;
-                addon.load(new URLRequest("MenuAddon.swf"),new LoaderContext(false,new ApplicationDomain(domain)));
+                var path:String=view?"MenuAddon.swf":"app:/BVN-Online/MenuAddon.swf";
+                addon.load(new URLRequest(path),new LoaderContext(false,new ApplicationDomain(domain)));
             }
             if(!ready&&extended&&scene=="MenuStage"){
                 ready=true;notify("engineReady","");
@@ -68,7 +69,7 @@ package {
                 notify("addon","ONLINE PLAY");
             }catch(err:Error){addonFailed(e)}
         }
-        private function addonFailed(e:Event):void{notify("error","联机菜单未载入，请重新解压完整客户端。")}
+        private function addonFailed(e:Event):void{notify("error","联机菜单未载入，请将 BVN-Online 文件夹放在游戏根目录。")}
         public function enterNetwork():void{
             // Only change the labels while the original LAN stage builds.
             // Local LAN is still available, unchanged, through MISC.

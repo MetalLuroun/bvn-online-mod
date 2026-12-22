@@ -1,0 +1,37 @@
+BVN Online Mod 0.5.0  |  竞技版 3.8.8 系列  |  非官方联机扩展
+
+1. 安装
+准备完整的 Windows 版游戏。已用 3.8.8.6 测试，两人请使用同一小版本和同一版 Mod。
+关闭游戏。把压缩包里的 assets 和 BVN-Online 两个文件夹拖到 Bleach vs. Naruto.exe 所在目录。
+遇到同名文件夹选“合并”。保留游戏原有的 assets 内容。不要把整个 ZIP 或外层文件夹放进去。
+检查以下文件位置，再双击原游戏的 Bleach vs. Naruto.exe。
+
+    Bleach vs. Naruto.exe
+    version.json
+    assets\plugin\BvnOnline.swf
+    BVN-Online\dvn-net.exe
+    BVN-Online\MenuAddon.swf
+
+2. 第一次联机
+在标题选 ONLINE PLAY。两人看一下服务器编号是否一致。
+如果尚未配置，向服主要以 BVN1| 开头的整行连接码，复制后在联机菜单按 V。下次会自动记住。
+也可以把服主给的 bvn-server.txt 放进 BVN-Online 后重开游戏。有这个文件时按 V 只临时切换。
+连接码能让持有人使用服务器，请只向可信好友私发。公开下载包不含公共服务器或邀请。
+
+3. 开一局
+房主选 START A GAME，点击六位房间码复制，发给好友。
+好友选 JOIN A GAME，输入六位码，回车。等双方连接成功，房主按 J 或点击 START。
+双方使用各自的 1P 按键。对战中三秒内按两次 F2 可一起回到房间。F11 切换全屏。
+默认 R 仅中转。双方都按 P 才会尝试直连，并互相看到内外网 IP。建连失败会尝试中转。
+N 检测网络。I 显示公网 IP 八秒。检测或尝试直连会向外部 STUN 节点查询地址。
+
+4. 常见问题
+没有 ONLINE PLAY 时，请检查插件路径，确认没有多套一层文件夹。无需单独启动 dvn-net.exe。
+加不进房间时，请核对服务器编号、游戏版本和 Mod 版本。双方先选 R，再重新建房。
+停用时关闭游戏，把 assets\plugin\BvnOnline.swf 移到游戏目录外即可。
+Mac 使用 CrossOver 和 Windows 游戏时，请手动把 BvnOnline.swf 放进现有的 assets/plugin，
+再放入 BVN-Online 文件夹并运行其中的 Start-CrossOver.command。不要让 Finder 替换整个 assets。
+
+本包只含联机扩展和相关说明。游戏本体、素材和运行时需自行准备。
+GPL-3.0-or-later  |  源码、开服和排错说明
+https://github.com/MetalLuroun/bvn-online-mod/tree/v0.5.0

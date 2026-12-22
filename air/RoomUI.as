@@ -14,9 +14,11 @@ package {
         private var source:Object;
         public var code:String="",screen:String="title",lead:Boolean,online:Boolean;
         public var rtt:int=-1;
-        public function RoomUI(st:Stage,m:OriginalMatch,action:Function){stage=st;match=m;cmd=action}
+        public var routes:RoutePanel;
+        public function RoomUI(st:Stage,m:OriginalMatch,action:Function){stage=st;match=m;cmd=action;routes=new RoutePanel(st,action)}
         public function networkMenu():void{
             closeDialog();releaseRoom();
+            routes.route="";routes.variation=-1;
             screen="menu";lead=false;online=false;rtt=-1;code="";
             match.enterNetwork();
             attachMenu();
@@ -27,6 +29,7 @@ package {
         }
         public function attachMenu():void{
             if(match.scene!="LANGameState")return;
+            routes.showMenu(screen=="menu"&&match.stages.noneLayer);
             var root:DisplayObjectContainer=match.stages.currentStage.display;
             for(var i:int=0;i<root.numChildren;i++){
                 var g:* =root.getChildAt(i);
@@ -47,19 +50,22 @@ package {
         private function onSelect(e:*):void{
             if(!source||!(e.selectedLabel in source))return;
             var idx:int=int(source[e.selectedLabel]);
-            if(idx==2)return; // the original nickname editor
+            if(idx==2){routes.dismiss();return} // the original nickname editor
             e.stopImmediatePropagation();
             if(screen!="menu")return;
+            if((idx==0||idx==1)&&!routes.configured){
+                banner("先复制服主的 BVN1 连接码，按 V 导入。六位房间码用于加入房间。",4300);return;
+            }
             if(idx==0)openDialog();
             if(idx==1)cmd("create");
             if(idx==3)cmd("title");
         }
         public function title():void{
-            closeDialog();releaseRoom();group=null;screen="title";code="";online=false;
+            closeDialog();releaseRoom();routes.dismiss(true);group=null;screen="title";code="";online=false;
         }
         private function openDialog():void{
             if(panel)return;
-            screen="entry";group.keyEnable=false;
+            routes.dismiss();screen="entry";group.keyEnable=false;
             panel=match.make(".win.views.lan::HostDetailDialog");
             match.stages.addLayer(panel,0,0);
             fields=panel.display;
@@ -121,7 +127,7 @@ package {
             stage.focus=stage;
         }
         public function wait(isHost:Boolean):void{
-            lead=isHost;screen="connecting";
+            routes.dismiss();lead=isHost;screen="connecting";
             if(group)group.keyEnable=false;
             if(fields){fields.txt_time.text="正在连接房间…";field.enabled=false}
             else banner("正在创建房间…",15000);
@@ -142,6 +148,7 @@ package {
         }
         private function blur(e:Event):void{if(current)match.input.clearInput()}
         public function releaseRoom():void{
+            routes.dismiss();
             if(current){
                 try{
                     current.txt_name.removeEventListener(MouseEvent.CLICK,copyRoom);
@@ -153,8 +160,13 @@ package {
             current=null;
         }
         public function ping():void{
-            if(!current)return;
-            current.txt_pass.text=online?(rtt<0?"中转已连接":"中转   "+rtt+" ms"):"等待好友加入";
+            if(!current){
+                if(screen=="connecting"&&fields&&routes.route!="")fields.txt_time.text=routes.nameOfRoute+" · 正在连接…";
+                return;
+            }
+            current.txt_pass.text=online?routes.nameOfRoute+(rtt<0?" 已连接":"   "+rtt+" ms"):
+                routes.route!=""?"连接中…":"等待好友加入";
+            routes.room(online,rtt);
         }
         public function copyRoom(e:Event=null):void{
             if(!code)return;
@@ -176,6 +188,7 @@ package {
                 if(k==27)cmd("leave");
                 return true;
             }
+            if(screen=="menu"&&group&&group.keyEnable&&match.stages.noneLayer&&routes.key(k))return true;
             if(screen=="menu"&&k==27&&group&&group.keyEnable){
                 cmd("title");return true;
             }
@@ -200,7 +213,7 @@ package {
             toast.graphics.beginFill(0x030204,.87);toast.graphics.drawRect((800-w)/2,0,w,36);
             toast.graphics.endFill();toast.graphics.beginFill(0xcc8627);toast.graphics.drawRect((800-w)/2,35,w,1);toast.graphics.endFill();
             t.x=29;t.y=4;toast.addChild(t);
-            stage.addChild(toast);toast.y=screen=="fight"?65:552;
+            stage.addChild(toast);toast.y=screen=="fight"?65:screen=="menu"?8:552;
             flashTimer=setTimeout(dropToast,ms);
         }
         public function dropToast():void{

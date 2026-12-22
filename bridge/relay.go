@@ -4,8 +4,6 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
-
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,7 +12,6 @@ import (
 	"net/url"
 	"os"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -27,7 +24,7 @@ import (
 
 const (
 	serverVersion = "dvn-02"
-	defaultBuild  = "000000000003"
+	defaultBuild  = "000000000105"
 	controlLabel  = "dvn-room"
 	datagramLabel = "dvn-frames"
 	maxMessage    = 12288
@@ -41,10 +38,10 @@ var (
 	errPair       = errors.New("中转连接失败，请换个网络或重新建房")
 )
 
-func roomHTTPClient() *http.Client {
+func roomHTTPClient(profile *serverProfile) *http.Client {
 	return &http.Client{
 		Transport: &http.Transport{
-			TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS12},
+			TLSClientConfig:     profile.tlsConfig(),
 			TLSHandshakeTimeout: 6 * time.Second,
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -76,25 +73,29 @@ type Signal struct {
 	Value   json.RawMessage    `json:"value"`
 }
 type linkEvent struct {
-	Kind string
-	Room string
-	Data []byte
+	Kind  string
+	Room  string
+	Route string
+	Data  []byte
 }
 type peerLink struct {
-	ctx                  context.Context
-	cancel               context.CancelCauseFunc
-	conn                 *websocket.Conn
-	pc                   *webrtc.PeerConnection
-	events               chan linkEvent
-	lead                 bool
-	code                 string
-	open                 atomic.Bool
-	mu                   sync.RWMutex
-	ready                map[string]bool
-	channels             map[string]*webrtc.DataChannel
-	stopOnce             sync.Once
-	sent, received       atomic.Uint64
-	txPackets, rxPackets atomic.Uint64
+	profile                     *serverProfile
+	ctx                         context.Context
+	cancel                      context.CancelCauseFunc
+	conn                        *websocket.Conn
+	pc                          *webrtc.PeerConnection
+	events                      chan linkEvent
+	lead                        bool
+	preferDirect, direct, mixed bool
+	servers                     []webrtc.ICEServer
+	code                        string
+	open                        atomic.Bool
+	mu                          sync.RWMutex
+	ready                       map[string]bool
+	channels                    map[string]*webrtc.DataChannel
+	stopOnce                    sync.Once
+	sent, received              atomic.Uint64
+	txPackets, rxPackets        atomic.Uint64
 }
 
 func (l *peerLink) emit(e linkEvent) {
@@ -131,7 +132,19 @@ func (l *peerLink) write(v any) error {
 	return nil
 }
 func openLink(parent context.Context, invite, build, code string) (*peerLink, error) {
-	endpoint, err := relayEndpoint(invite)
+	return connectRoom(parent, roomOptions{invite: invite, build: build, code: code})
+}
+func connectRoom(parent context.Context, opts roomOptions) (*peerLink, error) {
+	l, err := dialRoom(parent, opts)
+	if err != nil {
+		return nil, err
+	}
+	go func() { defer l.close(); l.cancel(l.readSignals()) }()
+	return l, nil
+}
+func dialRoom(parent context.Context, opts roomOptions) (*peerLink, error) {
+	build, code := opts.build, opts.code
+	endpoint, err := relayEndpoint(opts.invite)
 	if err != nil {
 		return nil, err
 	}
@@ -141,11 +154,11 @@ func openLink(parent context.Context, invite, build, code string) (*peerLink, er
 	ctx, c := context.WithTimeout(parent, 9*time.Second)
 	defer c()
 	conn, _, err := websocket.Dial(ctx, endpoint, &websocket.DialOptions{
-		HTTPClient: roomHTTPClient(),
+		HTTPClient: roomHTTPClient(opts.profile),
 		HTTPHeader: http.Header{"Origin": []string{"null"}}, Subprotocols: []string{"dvn-local-v1"},
 	})
 	if err != nil {
-		return nil, errors.New("未能连接房间服务器，请检查网络和系统时间")
+		return nil, errors.New("连不上服务器，请核对 BVN1 连接码、网络和系统时间")
 	}
 	if conn.Subprotocol() != "dvn-local-v1" {
 		conn.CloseNow()
@@ -153,7 +166,7 @@ func openLink(parent context.Context, invite, build, code string) (*peerLink, er
 	}
 	conn.SetReadLimit(16384)
 	life, cancel := context.WithCancelCause(parent)
-	l := &peerLink{ctx: life, cancel: cancel, conn: conn, events: make(chan linkEvent, 300), lead: code == "", code: code, ready: make(map[string]bool), channels: make(map[string]*webrtc.DataChannel)}
+	l := &peerLink{profile: opts.profile, preferDirect: opts.p2p, ctx: life, cancel: cancel, conn: conn, events: make(chan linkEvent, 300), lead: code == "", code: code, ready: make(map[string]bool), channels: make(map[string]*webrtc.DataChannel)}
 	msg := map[string]any{"version": serverVersion, "build": build, "t": "join", "code": code}
 	if l.lead {
 		// Existing DVN rooms require a valid lobby configuration. Selection and
@@ -170,7 +183,6 @@ func openLink(parent context.Context, invite, build, code string) (*peerLink, er
 		l.close()
 		return nil, err
 	}
-	go func() { defer l.close(); l.cancel(l.readSignals()) }()
 	return l, nil
 }
 func (l *peerLink) readSignals() error {
@@ -198,6 +210,10 @@ func (l *peerLink) readSignals() error {
 			l.code = m.Code
 			l.emit(linkEvent{Kind: "room", Room: l.code})
 		case "error", "closed", "cancelled":
+			// Older compatible servers called every mismatch a client update.
+			if strings.Contains(m.Msg, "版本不同") {
+				return errors.New("版本不同，请核对双方的原版完整版本号和 Mod 版本")
+			}
 			if m.Msg != "" && len(m.Msg) < 260 {
 				return errors.New(m.Msg)
 			}
@@ -205,36 +221,38 @@ func (l *peerLink) readSignals() error {
 		case "left":
 			return errors.New("对方已离开房间")
 		case "peer":
-			if !m.Relay || len(m.Ice) == 0 || l.pc != nil {
+			if !m.Relay || len(m.Ice) == 0 || !l.profile.acceptsICE(m.Ice) || len(l.servers) != 0 || l.code == "" {
 				return errPair
 			}
-			l.emit(linkEvent{Kind: "negotiating", Room: l.code})
-			if err := l.setup(m.Ice); err != nil {
-				return err
-			}
+			l.servers = m.Ice
+			l.emit(linkEvent{Kind: "negotiating", Room: l.code, Route: "options"})
 			if l.lead {
-				if err := l.localDescription(true); err != nil {
+				if err := l.announce(); err != nil {
 					return err
 				}
 			}
 		case "signal":
-			if l.pc == nil {
+			if len(l.servers) == 0 {
 				return errPair
 			}
 			var desc webrtc.SessionDescription
-			if json.Unmarshal(m.Value, &desc) != nil || len(desc.SDP) > 14000 || len(desc.SDP) < 20 {
+			if json.Unmarshal(m.Value, &desc) != nil {
 				return errPair
 			}
 			want := webrtc.SDPTypeOffer
 			if l.lead {
 				want = webrtc.SDPTypeAnswer
 			}
-			if desc.Type != want || l.pc.RemoteDescription() != nil {
+			if desc.Type != want {
 				return errPair
 			}
-			// Both terminals use non-trickle relay-only SDP. Reject address candidates
-			// not allocated on the configured TURN relay.
-			if !relayDescription(desc.SDP) {
+			if l.pc == nil {
+				if err := l.agree(desc.SDP); err != nil {
+					return err
+				}
+				continue
+			}
+			if l.pc.RemoteDescription() != nil || !l.profile.validDescription(desc.SDP, l.direct) {
 				return errPair
 			}
 			if err := l.pc.SetRemoteDescription(desc); err != nil {
@@ -248,7 +266,10 @@ func (l *peerLink) readSignals() error {
 		}
 	}
 }
-func allowedRelay(addr string) bool {
+func (s *serverProfile) allowedRelay(addr string) bool {
+	if s != nil {
+		return s.relays[addr]
+	}
 	if net.ParseIP(addr).To4() == nil {
 		return false
 	}
@@ -258,26 +279,6 @@ func allowedRelay(addr string) bool {
 		}
 	}
 	return false
-}
-func relayDescription(s string) bool {
-	n := 0
-	for _, line := range strings.Split(s, "\n") {
-		if !strings.HasPrefix(line, "a=candidate:") {
-			continue
-		}
-		fields := strings.Fields(line)
-		// Both allocations live on the same TURN server. coturn
-		// advertises the internal address for relay-to-relay traffic.
-		if len(fields) < 8 || !allowedRelay(fields[4]) || fields[6] != "typ" || fields[7] != "relay" {
-			return false
-		}
-		port, err := strconv.Atoi(fields[5])
-		if err != nil || port < 49160 || port > 49200 {
-			return false
-		}
-		n++
-	}
-	return n > 0 && n <= 20
 }
 func (l *peerLink) localDescription(offer bool) error {
 	var d webrtc.SessionDescription
@@ -301,7 +302,10 @@ func (l *peerLink) localDescription(offer bool) error {
 	case <-time.After(7 * time.Second):
 	}
 	local := l.pc.LocalDescription()
-	if local == nil || !relayDescription(local.SDP) {
+	if local == nil || !l.profile.validDescription(local.SDP, l.direct) {
+		if l.direct {
+			return errors.New("未能取得可用的直连或中转地址，请尝试仅中转")
+		}
 		return errors.New("未取得中转地址，请确认网络可访问 TURN")
 	}
 	return l.write(map[string]any{"t": "signal", "value": local})
@@ -312,12 +316,22 @@ func (l *peerLink) setup(servers []webrtc.ICEServer) error {
 	settings.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4, webrtc.NetworkTypeTCP4})
 	settings.SetICETimeouts(6*time.Second, 14*time.Second, 2*time.Second)
 	settings.SetRelayAcceptanceMinWait(0)
+	policy := webrtc.ICETransportPolicyRelay
+	if l.direct {
+		servers = directSettings(&settings, servers)
+		policy = webrtc.ICETransportPolicyAll
+	}
 	api := webrtc.NewAPI(webrtc.WithSettingEngine(settings))
-	pc, err := api.NewPeerConnection(webrtc.Configuration{ICEServers: servers, ICETransportPolicy: webrtc.ICETransportPolicyRelay})
+	pc, err := api.NewPeerConnection(webrtc.Configuration{ICEServers: servers, ICETransportPolicy: policy})
 	if err != nil {
 		return errPair
 	}
 	l.mu.Lock()
+	if l.ctx.Err() != nil {
+		l.mu.Unlock()
+		_ = pc.Close()
+		return errLink
+	}
 	l.pc = pc
 	l.mu.Unlock()
 	pc.OnConnectionStateChange(func(s webrtc.PeerConnectionState) {
@@ -373,12 +387,12 @@ func (l *peerLink) acceptChannel(dc *webrtc.DataChannel) {
 		both := l.ready[controlLabel] && l.ready[datagramLabel]
 		l.mu.Unlock()
 		if both && !l.open.Swap(true) {
-			pair, e := l.pc.SCTP().Transport().ICETransport().GetSelectedCandidatePair()
-			if e != nil || pair == nil || pair.Local.Typ != webrtc.ICECandidateTypeRelay || pair.Remote.Typ != webrtc.ICECandidateTypeRelay {
+			route, e := l.selectedRoute()
+			if e != nil {
 				l.cancel(errPair)
 				return
 			}
-			l.emit(linkEvent{Kind: "connected"})
+			l.emit(linkEvent{Kind: "connected", Route: route})
 		}
 	})
 	dc.OnMessage(func(m webrtc.DataChannelMessage) {

@@ -1,0 +1,28 @@
+[Unit]
+Description=BVN Online restricted TURN relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+LoadCredential=turnserver.conf:/etc/bvn-online/turnserver.conf
+ExecStart=/opt/bvn-online/current/turnserver -c ${CREDENTIALS_DIRECTORY}/turnserver.conf
+Restart=on-failure
+RestartSec=4
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictSUIDSGID=yes
+UMask=0077
+LimitNOFILE=8192
+MemoryMax=192M
+
+[Install]
+WantedBy=multi-user.target

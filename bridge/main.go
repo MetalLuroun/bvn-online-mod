@@ -7,18 +7,27 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"sync"
 )
 
-// The production endpoint is supplied by the local environment, not checked in.
+// Only local profiles or explicit development settings can select a server.
 // The helper has no local HTTP server. Only its parent AIR process speaks here.
 var invite = os.Getenv("DVN_INVITE")
 var buildID = defaultBuild
 var testMode = "off"
 
-func main() { serveUI(os.Stdin, os.Stdout, invite, buildID, testMode == "pair") }
+func main() {
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	store, _ := os.UserConfigDir()
+	profile := loadSettings(filepath.Dir(exe), store, invite, os.Getenv("DVN_RELAY_IPS"), buildID)
+	serveUI(os.Stdin, os.Stdout, profile, testMode == "pair")
+}
 
-func serveUI(rd io.Reader, wr io.Writer, url, build string, sameHost bool) {
+func serveUI(rd io.Reader, wr io.Writer, settings clientSettings, sameHost bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	commands := make(chan message, 48)
@@ -47,11 +56,22 @@ func serveUI(rd io.Reader, wr io.Writer, url, build string, sameHost bool) {
 			}
 		}
 	}()
-	send(message{T: "hello", Text: build})
+	send(message{T: "hello", Text: settings.build})
+	send(settings.status(""))
 	var end context.CancelFunc
 	var input chan message
 	var done chan error
 	leaving := false
+	var stopProbe context.CancelFunc
+	var result chan message
+	stopTest := func() {
+		if stopProbe != nil {
+			stopProbe()
+			stopProbe = nil
+			result = nil
+		}
+	}
+	defer stopTest()
 	for {
 		select {
 		case <-ctx.Done():
@@ -73,11 +93,36 @@ func serveUI(rd io.Reader, wr io.Writer, url, build string, sameHost bool) {
 				send(message{T: "left"})
 			}
 			leaving = false
+		case report := <-result:
+			stopTest()
+			send(report)
 		case m := <-commands:
 			switch m.T {
+			case "configure":
+				if end == nil {
+					send(settings.configure(m.Text))
+				}
+			case "cancelProbe":
+				stopTest()
+			case "probe":
+				if end != nil || result != nil {
+					continue
+				}
+				check, c := context.WithCancel(ctx)
+				stopProbe = c
+				result = make(chan message, 1)
+				go func(dst chan message, id uint32) {
+					report := diagnose(check)
+					dst <- message{T: "probe", Seq: id, Probe: &report}
+				}(result, m.Seq)
 			case "create", "join":
+				stopTest()
 				if end != nil {
 					send(message{T: "error", Text: "请先离开当前房间"})
+					continue
+				}
+				if settings.server == nil {
+					send(message{T: "error", Text: "请先按 V 导入服主发来的服务器连接码"})
 					continue
 				}
 				code := ""
@@ -92,8 +137,9 @@ func serveUI(rd io.Reader, wr io.Writer, url, build string, sameHost bool) {
 				done = make(chan error, 1)
 				room, c := context.WithCancel(ctx)
 				end = c
+				opts := roomOptions{invite: settings.server.invite, profile: settings.server, build: settings.build, code: code, sameHost: sameHost, p2p: m.P2P}
 				go func(in chan message, finish chan error) {
-					finish <- runRoom(room, roomOptions{invite: url, build: build, code: code, sameHost: sameHost}, in, send)
+					finish <- runRoom(room, opts, in, send)
 				}(input, done)
 			case "leave":
 				if end != nil {

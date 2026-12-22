@@ -15,7 +15,7 @@ func TestOnlyGameControlsCanCross(t *testing.T) {
 }
 
 func TestBattleRuleDirectionAndBounds(t *testing.T) {
-	r := message{T: "phase", Step: "rules", HP: 2, Seconds: -1, Qi: 100, Flags: 0x1ffff}
+	r := message{T: "phase", Step: "rules", HP: 2, Zoom: 60, Seconds: -1, Qi: 100, Flags: 0x1ffff}
 	if got, ok := selection(r, true); !ok || got != r {
 		t.Fatal("native rules did not round trip")
 	}
@@ -30,6 +30,15 @@ func TestBattleRuleDirectionAndBounds(t *testing.T) {
 		f(&bad)
 		if _, ok := selection(bad, true); ok {
 			t.Fatalf("bad rules accepted: %+v", bad)
+		}
+	}
+	for z := 0; z <= 110; z++ {
+		q := r
+		q.Zoom = z
+		got, valid := selection(q, true)
+		want := z >= 50 && z <= 100 && z%10 == 0
+		if valid != want || valid && got.Zoom != z {
+			t.Fatal("incorrect CAMERA ZOOM RATE preset", z)
 		}
 	}
 	for _, step := range []string{"client", "entered", "rulesReady"} {

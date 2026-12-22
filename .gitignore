@@ -9,3 +9,11 @@ node_modules/
 *.exe
 *.log
 .DS_Store
+
+bvn-server.txt
+*.swc
+*.p12
+*.tgz
+*.tar.gz
+__pycache__/
+release/

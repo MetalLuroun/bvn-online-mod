@@ -10,15 +10,16 @@ package {
         private var queue:String="";
         private var emit:Function;
         private var closed:Boolean;
+        private var plugin:Boolean;
         public var available:Boolean=false;
 
-        public function NetBridge(listener:Function){emit=listener}
+        public function NetBridge(listener:Function,asPlugin:Boolean=false){emit=listener;plugin=asPlugin}
         public function start():void{
             try{
                 if(!NativeProcess.isSupported)throw new Error("NativeProcess unavailable");
                 var info:NativeProcessStartupInfo=new NativeProcessStartupInfo();
                 var exe:String=Capabilities.os.indexOf("Windows")==0?"dvn-net.exe":"dvn-net";
-                info.executable=File.applicationDirectory.resolvePath(exe);
+                info.executable=File.applicationDirectory.resolvePath((plugin?"BVN-Online/":"")+exe);
                 if(!File.applicationStorageDirectory.exists)File.applicationStorageDirectory.createDirectory();
                 info.workingDirectory=File.applicationStorageDirectory;
                 process=new NativeProcess();

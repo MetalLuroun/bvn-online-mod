@@ -1,0 +1,33 @@
+[Unit]
+Description=BVN Online private room signaling
+After=network-online.target bvn-turn.service
+Wants=network-online.target bvn-turn.service
+
+[Service]
+DynamicUser=yes
+WorkingDirectory=/opt/bvn-online/current
+EnvironmentFile=/etc/bvn-online/server.env
+LoadCredential=key.pem:/etc/bvn-online/key.pem
+LoadCredential=cert.pem:/etc/bvn-online/cert.pem
+ExecStart=/usr/bin/node /opt/bvn-online/current/index.mjs
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=4
+NoNewPrivileges=yes
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+UMask=0077
+LimitNOFILE=4096
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target

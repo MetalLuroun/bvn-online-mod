@@ -13,29 +13,34 @@ import (
 // Remote peers can exchange game selections and a small set of transitions,
 // but cannot send arbitrary local commands or control the adapter addresses.
 type message struct {
-	T            string  `json:"t"`
-	Code         string  `json:"code,omitempty"`
-	Text         string  `json:"text,omitempty"`
-	Step         string  `json:"step,omitempty"`
-	TCP          int     `json:"tcp,omitempty"`
-	UDP          int     `json:"udp,omitempty"`
-	Ms           int64   `json:"ms,omitempty"`
-	Sent         uint64  `json:"sent,omitempty"`
-	Received     uint64  `json:"received,omitempty"`
-	FramePackets uint32  `json:"packets,omitempty"`
-	Recovered    uint64  `json:"recovered,omitempty"`
-	Late         uint64  `json:"late,omitempty"`
-	Missing      uint64  `json:"missing,omitempty"`
-	Filtered     uint64  `json:"filtered,omitempty"`
-	HP           float64 `json:"hp,omitempty"`
-	Seconds      int     `json:"seconds,omitempty"`
-	Qi           float64 `json:"qi,omitempty"`
-	Flags        uint32  `json:"flags,omitempty"`
-	Picks        uint32  `json:"picks,omitempty"`
-	Seq          uint32  `json:"seq,omitempty"`
-	Pads         uint32  `json:"pads,omitempty"`
-	Pixels       uint8   `json:"pixels,omitempty"`
-	Contact      uint32  `json:"contact,omitempty"`
+	P2P          bool         `json:"p2p,omitempty"`
+	Route        string       `json:"route,omitempty"`
+	Probe        *probeReport `json:"probe,omitempty"`
+	Variation    int64        `json:"variation,omitempty"`
+	T            string       `json:"t"`
+	Code         string       `json:"code,omitempty"`
+	Text         string       `json:"text,omitempty"`
+	Step         string       `json:"step,omitempty"`
+	TCP          int          `json:"tcp,omitempty"`
+	UDP          int          `json:"udp,omitempty"`
+	Ms           int64        `json:"ms,omitempty"`
+	Sent         uint64       `json:"sent,omitempty"`
+	Received     uint64       `json:"received,omitempty"`
+	FramePackets uint32       `json:"packets,omitempty"`
+	Recovered    uint64       `json:"recovered,omitempty"`
+	Late         uint64       `json:"late,omitempty"`
+	Missing      uint64       `json:"missing,omitempty"`
+	Filtered     uint64       `json:"filtered,omitempty"`
+	HP           float64      `json:"hp,omitempty"`
+	Seconds      int          `json:"seconds,omitempty"`
+	Qi           float64      `json:"qi,omitempty"`
+	Zoom         int          `json:"zoom,omitempty"`
+	Flags        uint32       `json:"flags,omitempty"`
+	Picks        uint32       `json:"picks,omitempty"`
+	Seq          uint32       `json:"seq,omitempty"`
+	Pads         uint32       `json:"pads,omitempty"`
+	Pixels       uint8        `json:"pixels,omitempty"`
+	Contact      uint32       `json:"contact,omitempty"`
 }
 type notify func(message)
 
@@ -57,11 +62,12 @@ func selection(m message, host bool) (message, bool) {
 	case "rules":
 		// Only the host may specify the small subset of native battle
 		// settings. No opaque save objects or string values cross the link.
-		// These are the presets in the 3.8.6.6 LIFE, TIME and ORIGINAL QI menus.
+		// These are the presets in the desktop LIFE, TIME, CAMERA ZOOM RATE and ORIGINAL QI menus.
 		if host && (m.HP == .5 || m.HP == 1 || m.HP == 2 || m.HP == 3 || m.HP == 5) &&
 			(m.Seconds == -1 || m.Seconds == 30 || m.Seconds == 60 || m.Seconds == 90) &&
-			(m.Qi == 0 || m.Qi == 100 || m.Qi == 200 || m.Qi == 300) && m.Flags < 1<<17 {
-			v.HP, v.Seconds, v.Qi, v.Flags = m.HP, m.Seconds, m.Qi, m.Flags
+			(m.Qi == 0 || m.Qi == 100 || m.Qi == 200 || m.Qi == 300) && m.Flags < 1<<17 &&
+			m.Zoom >= 50 && m.Zoom <= 100 && m.Zoom%10 == 0 {
+			v.HP, v.Seconds, v.Qi, v.Flags, v.Zoom = m.HP, m.Seconds, m.Qi, m.Flags, m.Zoom
 			return v, true
 		}
 	}
@@ -80,12 +86,13 @@ func sendSignal(l *peerLink, m message) error {
 }
 
 type roomOptions struct {
+	profile             *serverProfile
 	invite, build, code string
-	sameHost            bool
+	sameHost, p2p       bool
 }
 
 func runRoom(ctx context.Context, opts roomOptions, in <-chan message, send notify) error {
-	l, err := openLink(ctx, opts.invite, opts.build, opts.code)
+	l, err := connectRoom(ctx, opts)
 	if err != nil {
 		return err
 	}
@@ -108,9 +115,10 @@ func runRoom(ctx context.Context, opts roomOptions, in <-chan message, send noti
 		guestReady = false
 	}
 	lastPing := time.Now()
-	rtt := int64(-1)
+	rtt, prev, variation := int64(-1), int64(-1), int64(-1)
 	ping := time.NewTicker(2 * time.Second)
 	defer ping.Stop()
+	pendingPings := make(map[uint64]time.Time)
 	var received int
 	var control controlQueue
 	var reset = time.Now()
@@ -146,15 +154,19 @@ func runRoom(ctx context.Context, opts roomOptions, in <-chan message, send noti
 			}
 			b := make([]byte, 9)
 			b[0] = packetPing
-			binary.BigEndian.PutUint64(b[1:], uint64(time.Now().UnixMilli()))
+			now := time.Now()
+			for key, then := range pendingPings {
+				if now.Sub(then) > 16*time.Second {
+					delete(pendingPings, key)
+				}
+			}
+			id := uint64(now.UnixMilli())
+			pendingPings[id] = now
+			binary.BigEndian.PutUint64(b[1:], id)
 			if e := l.writePeer(controlLabel, b); e != nil {
 				return e
 			}
-			if rtt >= 0 {
-				in := game.incoming
-				send(message{T: "stats", Ms: rtt, Sent: l.sent.Load(), Received: l.received.Load(), Filtered: game.filtered.Load(),
-					FramePackets: in.last, Recovered: in.recovered, Late: in.late, Missing: in.missing})
-			}
+
 		case cmd, ok := <-in:
 			if !ok || cmd.T == "leave" {
 				return nil
@@ -206,11 +218,11 @@ func runRoom(ctx context.Context, opts roomOptions, in <-chan message, send noti
 		case ev := <-l.events:
 			switch ev.Kind {
 			case "room", "negotiating":
-				send(message{T: ev.Kind, Code: ev.Room})
+				send(message{T: ev.Kind, Code: ev.Room, Route: ev.Route})
 			case "connected":
 				connected = true
 				lastPing = time.Now()
-				send(message{T: "online", Text: "TURN"})
+				send(message{T: "online", Route: ev.Route})
 			case datagramLabel:
 				if returning {
 					continue
@@ -283,14 +295,34 @@ func runRoom(ctx context.Context, opts roomOptions, in <-chan message, send noti
 					if len(b) != 9 {
 						return errLink
 					}
-					delta := time.Now().UnixMilli() - int64(binary.BigEndian.Uint64(b[1:]))
+					id := binary.BigEndian.Uint64(b[1:])
+					then, ok := pendingPings[id]
+					if !ok {
+						continue
+					}
+					delete(pendingPings, id)
+					delta := time.Since(then).Milliseconds()
 					if delta >= 0 && delta <= 30000 {
 						lastPing = time.Now()
+						if prev >= 0 {
+							variation = delta - prev
+							if variation < 0 {
+								variation = -variation
+							}
+						}
+						prev = delta
 						if rtt < 0 {
 							rtt = delta
 						} else {
 							rtt = (rtt*2 + delta) / 3
 						}
+						in := game.incoming
+						route, err := l.selectedRoute()
+						if err != nil {
+							return err
+						}
+						send(message{T: "stats", Route: route, Variation: variation, Ms: rtt, Sent: l.sent.Load(), Received: l.received.Load(), Filtered: game.filtered.Load(),
+							FramePackets: in.last, Recovered: in.recovered, Late: in.late, Missing: in.missing})
 					}
 				case packetServerOnline:
 					if returning {

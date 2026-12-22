@@ -1,58 +1,93 @@
 # BVN Online Mod
 
-非官方双人联机扩展，面向《死神 VS 火影》竞技版 3.8.6.6 的 AIR 桌面接口。仓库仅提供实现、构建脚本和测试。运行游戏需要自行准备有权使用的兼容原作文件和 AIR 工具链。
+给《死神 VS 火影》竞技版 **3.8.8 系列 Windows x64 玩家**的非官方双人联机插件。装好后，原版标题画面会多出 **ONLINE PLAY**。角色、动作、地图、音效都由本机原版游戏加载。服务器负责房间、连接协商和可选的数据中转。
 
-## 设计
+**[下载玩家插件 ZIP](https://github.com/MetalLuroun/bvn-online-mod/releases/latest/download/BVN-Online-3.8.8.zip)**　·　[下载一键开服脚本](https://github.com/MetalLuroun/bvn-online-mod/releases/latest/download/BVN-Server-Setup.sh)　·　[下载 SHA-256 校验表](https://github.com/MetalLuroun/bvn-online-mod/releases/latest/download/SHA256SUMS.txt)　·　[所有版本](https://github.com/MetalLuroun/bvn-online-mod/releases)
 
-- `air/` 载入原版入口。借用原局域网弹窗、玩家列表和房间，双方选人后使用房主的对战设置，离房时恢复。
-- `menu/src/` 为标题追加 ONLINE PLAY。原作负责菜单绘制和操作。`menu/external/` 仅声明编译所需的两个接口类型，运行时由原作提供。
-- `bridge/` 将原版 LAN 控制和输入接入 WebRTC。仅接受配置的 TURN 中转候选地址。房主逐帧确认按键，客机按序执行，贴身时核对横坐标。采用锁帧，未实现预测回滚。
-- `server/` 通过 WSS 处理六位房间码、版本匹配、信令和临时 TURN 凭据。需要自行部署 coturn。服务器不提供静态资源。
+> 实测版本为 **竞技版 3.8.8.6**。两人请使用同一版游戏和 Mod。需要自行准备完整的原版 Windows 游戏。公开包不带游戏文件、AIR 运行时或公共服务器。已有服主的玩家只需下载插件 ZIP，GitHub 的 Source code 是开发用源码。
 
-## 编译和测试
+## 玩家安装
 
-需要 Go 1.26、Node.js 22 或更新版本、Java 和配置好 AIR 的 Apache Flex 4.16.1 SDK。设置 FLEX_HOME 指向带有 lib/mxmlc.jar 与 frameworks/air-config.xml 的 SDK 根目录。在仓库根目录运行以下命令。
+1. 关闭游戏，打开能看到 `Bleach vs. Naruto.exe` 和 `version.json` 的游戏目录。若手里只有安装包，请先正常安装或解压原版。
+2. 解压 `BVN-Online-3.8.8.zip`。把里面的 **`assets` 和 `BVN-Online` 两个文件夹一起拖入游戏目录**，允许合并文件夹。首次安装只增加文件。更新时仅替换同名 Mod 文件，保留私人配置。
+3. 双击原来的 `Bleach vs. Naruto.exe`。若原版提示更新，两人先保持版本一致。点击标题进入菜单，选第一项 **ONLINE PLAY**。看到原版局域网菜单下方的线路按钮就装好了。
 
-```sh
-./build.sh
-(cd bridge && go test ./...)
-(cd server && npm ci --ignore-scripts && npm test)
+```text
+游戏目录/
+├─ Bleach vs. Naruto.exe       原版启动文件
+├─ version.json                原版版本信息
+├─ assets/
+│  └─ plugin/
+│     └─ BvnOnline.swf         新增的标题入口
+└─ BVN-Online/
+   ├─ MenuAddon.swf
+   ├─ dvn-net.exe              由游戏自动启动
+   └─ …                        说明、许可和可选 Mac 启动工具
 ```
 
-输出在 out 目录。将 Arena.swf、MenuAddon.swf、对应平台的 dvn-net 或 dvn-net.exe 置于本地游戏开发副本的 launch.swf 同级，保持原有目录结构。menu-api.swc 只供编译。macOS 的 dvn-net 要有执行权限。可用 AIR SDK 的 adl 从设置了客户端环境变量的终端启动。
+## 和朋友开一局
 
-```sh
-adl -profile extendedDesktop application.xml "$GAME_DIR"
-```
+**第一次连接服务器**　向服主索取以 `BVN1|` 开头的整行连接码。两人各自复制这行，在 ONLINE PLAY 菜单按 **V** 或点击 **导入服务器**。看到相同的八位服务器编号后，就能开房。普通导入会记住服务器，下次可直接开局。
 
-GAME_DIR 是上述本地开发副本的绝对路径。两端需使用同一游戏和 Mod 版本。协议或游戏兼容性变更时同步更新 bridge/relay.go 里的 defaultBuild，保持 12 位小写十六进制。房主选 START A GAME，好友选 JOIN A GAME 输入房间码。两端使用各自 1P 按键，连按两次 F2 回房。
+**已经拿到配置文件**　把服主私发的 `bvn-server.txt` 放入 `BVN-Online` 后启动即可。有预配置文件时可以跳过导入，按 V 仅在本次运行中切换。连接码和该文件包含使用服务器的邀请凭据，请私下传递。
 
-## 自托管配置
-
-服务端在 server 目录运行 npm start。下列配置均从环境变量读取，不要提交实际值。
-
-| 变量 | 用途 |
+| 谁来操作 | 怎么做 |
 | --- | --- |
-| DVN_DOMAIN | 信令和 TURN 共用的主机名或 IPv4，客户端通过标准 HTTPS 端口访问 |
-| DVN_PATH | 用安全随机源生成的 36 位小写十六进制路径段，不含斜杠 |
-| DVN_SECRET | 与 coturn 的 static-auth-secret 匹配，仅保留在服务端 |
-| DVN_TURN_PORT | TURN 监听端口，默认 3478 |
-| TLS_KEY、TLS_CERT | TLS 私钥和完整证书链的本地路径 |
-| PORT | 信令监听端口，默认 443。若使用其他端口，由前置代理转发 WSS 并保留原 Host |
+| 房主 | 在联机菜单按 S 选 **START A GAME**，按 J 建房。点击左上角的六位房间码复制，发给好友。 |
+| 好友 | 选 **JOIN A GAME**，按 J，输入六位房间码后回车。房间码不含 0、1、I、O。 |
+| 房主 | 等好友进入，按 J 或点 **START** 开始选人。 |
+| 双方 | 都使用本机 **1P 键位**。联机中按 F11 切换全屏，对战中三秒内按两次 F2 一起回房。 |
 
-coturn 启用共享密钥临时凭据，分配端口范围设为 49160 至 49200。两端需要能够访问同一中转。客户端配置以下变量，随启动进程传入，不会写入编译产物。
+**分清两个码**　长连接码决定连哪台服务器。六位房间码只用来加入这次对战。八位服务器编号只供核对，无需输入。
 
-- DVN_INVITE 的格式为 `https://<主机>/<路径段>/`，包括结尾斜杠。TLS 证书须受本机信任。
-- DVN_RELAY_IPS 为用逗号分隔的中转 IPv4 白名单。只列出本部署的 TURN 候选实际公布的地址。
+## 选线路
 
-有自己的中转环境时可在 bridge 目录运行 `DVN_RELAY_TEST=1 go test -race -count=1 -timeout 90s ./...`。运行前关闭游戏，避免占用原版端口。分享邀请路径会授予建房权限，建议只发给可信参与者。
+默认 **R 仅中转**。不确定网络条件时，先用它完成第一局。
 
-## 来源和许可
+| 按键 | 功能 |
+| --- | --- |
+| R | 仅中转。任一方选 R，两端都用 TURN，不向对手发送本机直连地址。 |
+| P | P2P 优先。双方都选 P 才会交换内外网 IP。建连阶段直连失败会尝试中转。只和可信好友使用。 |
+| N | 检测出口 IPv4、UDP 端口映射、应答、延迟和波动。检测期间也可开房。 |
+| I | 显示公网 IPv4 八秒，再按一次立即隐藏。 |
 
-本扩展采用 [GNU GPL 第 3 版或后续版本](LICENSE)（SPDX 代号 GPL-3.0-or-later），不提供担保。参考工程为 [5DPLAY Game Studio 的 BleachVsNaruto](https://github.com/5DPLAY-Game-Studio/BleachVsNaruto/tree/7bd4f7c9408e1aad1cff2f9994277565af19d860)。该源码修订与实测的 3.8.6.6 发行版版本不同。
+P 或 N 会向哔哩哔哩和 Cloudflare 的 STUN 节点查询网络地址。NAT 类型是对 UDP 映射的估计。实际线路以房间显示为准。P2P 也要通过同一台服务器建房。房主逐帧确认输入，客机按序执行，目前为锁帧同步，尚无预测回滚。[网络检测、隐私和同步细节](docs/network.md)
 
-上游相关代码的版权声明包括 Copyright (C) 2021-2024, 5DPLAY Game Studio 和 Copyright (C) 2021-2026, 5DPLAY Game Studio。
+## 想自己开服
 
-2026-12-22 修改说明。联机扩展增加标题入口、邀请房间、规则恢复、输入确认与中转适配，独立源码版移除私有部署配置、游戏文件和本机测试数据。任何原作人士、组织或其他权利人均未被表述为本扩展的背书方。
+准备一台独立的 Debian 12 或 Ubuntu 24.04 服务器，使用 systemd 和固定公网 IPv4。在安全组及主机防火墙放行 **TCP 443、3478** 和 **UDP 3478、49160–49200**。下载上方的开服脚本，在它所在目录运行以下命令，按提示填公网 IPv4。
 
-仓库未附带游戏本体、美术、音频、角色资源、AIR 运行时、部署凭据或编译产物。项目许可不授予这些内容的使用权。外部依赖各自适用其许可证，版本见 bridge/go.mod 和 server/package-lock.json。
+```bash
+sudo bash BVN-Server-Setup.sh
+```
+
+脚本安装房间服务、TURN、独立证书和开机启动，完成后检查建房。无需域名。使用 `sudo bash BVN-Server-Setup.sh --show-code` 查看整行连接码，私发给两位玩家。打开公网端口由服主负责。已有其他服务占用端口时请先读[开服、更新与故障排查](server/README.md)。
+
+## 常见问题
+
+| 现象 | 处理方法 |
+| --- | --- |
+| 标题没有 ONLINE PLAY | 检查 `assets/plugin/BvnOnline.swf` 是否多套了一层目录，确认启动了装好 Mod 的这份原版。 |
+| 提示联机组件未运行 | 检查 `BVN-Online/dvn-net.exe` 和 `MenuAddon.swf` 是否完整。程序未做商业代码签名，可对照 Release 的 SHA-256 验证来源。无需单独运行 EXE 或关闭安全软件。 |
+| 导入失败或重开后又切回 | 复制完整单行，回到联机菜单再按 V。预置的 `BVN-Online/bvn-server.txt` 优先于记住的服务器。普通导入保存在 `%APPDATA%\BvnOnline\bvn-server.txt`。 |
+| 找不到房间或版本不同 | 核对八位服务器编号、六位房间码、原版完整版本号、Mod 版本和已装的角色补充包。两人重新选 R 建房。 |
+| 能建房却连不上 | 请服主检查中转端口与云安全组。长时间断网后需重建房间。联机会临时沿用房主规则和镜头缩放，离房后恢复。 |
+| 想停用 | 关闭游戏，把 `assets/plugin/BvnOnline.swf` 移出游戏目录即可。需要保留配置时一并备份连接码。 |
+
+### macOS 可选启动方式
+
+已用 Mac 上的 CrossOver 和 Windows 版 3.8.8.6 验证标题、建房、选人、对战与回房。尚未在原生 Windows 机器和其他 3.8.8 小版本上完成实机回归。
+
+1. 自备 CrossOver。**保留游戏原有的 `assets`**，在 Finder 中只把 `BvnOnline.swf` 放进现有的 `assets/plugin`，再把整个 `BVN-Online` 放到原版 EXE 旁。
+2. 打开 `BVN-Online/Start-CrossOver.command`。首次运行会在 CrossOver 中创建 `BVN-Online` 容器。该入口在本机应用支持目录创建启动副本，直接引用原有资源。原版 Windows 玩家无需使用它。
+3. 如果解压工具丢失了执行权限，在终端进入游戏目录，运行 `bash BVN-Online/Start-CrossOver.command`。如使用自定义安装位置，可设置 `CX_DIR` 指向 CrossOver 的运行工具目录，`BVN_BOTTLE` 可指定已有的 64 位容器。
+
+## 源码和许可
+
+[源码结构、编译与测试](docs/development.md) · [服务端配置](server/README.md) · [GPL-3.0-or-later](LICENSE)
+
+参考工程为 [5DPLAY Game Studio 的 BleachVsNaruto](https://github.com/5DPLAY-Game-Studio/BleachVsNaruto/tree/7bd4f7c9408e1aad1cff2f9994277565af19d860)。该源码修订与实测发行版有差异。上游相关版权声明包括 Copyright (C) 2021-2024, 5DPLAY Game Studio 和 Copyright (C) 2021-2026, 5DPLAY Game Studio。
+
+2026-12-22 修改说明。本扩展提供标题入口、邀请房间、规则恢复、逐帧输入确认、P2P 协商、中转适配、网络检测、服务器配置导入和独立部署工具。扩展按 GNU GPL 第 3 版或后续版本发布，不提供担保。本项目为非官方扩展，未获原作或其他权利人背书。
+
+公开源码与发布包均不附带游戏本体、美术、音频、角色、AIR 运行时或私人部署凭据。项目许可不授予这些内容的使用权。依赖适用各自许可证，见 `bridge/go.mod`、`server/package-lock.json` 和玩家包内的 `THIRD-PARTY.txt`。

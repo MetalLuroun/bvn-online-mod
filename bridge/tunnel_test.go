@@ -73,7 +73,7 @@ func TestTwoLocalGamesOverTURN(t *testing.T) {
 	if m := wait(a, "phase"); m.Step != "client" {
 		t.Fatal(m)
 	}
-	rules := message{T: "phase", Step: "rules", HP: 2, Seconds: -1, Qi: 100, Flags: 42}
+	rules := message{T: "phase", Step: "rules", HP: 2, Zoom: 60, Seconds: -1, Qi: 100, Flags: 42}
 	a.in <- rules
 	if m := wait(b, "phase"); m != rules {
 		t.Fatal("room rules changed", m)

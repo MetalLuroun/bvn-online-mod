@@ -6,7 +6,7 @@ import {randomBytes} from 'node:crypto'
 import {WebSocket} from 'ws'
 import {attachRooms} from './rooms.mjs'
 
-test('invite, version rejection, TURN credentials, offer and teardown', {timeout:5000},async t=>{
+test('invite, version rejection, TURN credentials, preference exchange, offer and teardown', {timeout:5000},async t=>{
  const server=createServer()
  const {wss}=attachRooms(server,{prefix:'/test/',secret:randomBytes(32),port:3478})
  server.listen(0,'127.0.0.1')
@@ -17,20 +17,27 @@ test('invite, version rejection, TURN credentials, offer and teardown', {timeout
   const events=on(ws,'message')
   const read=async()=>JSON.parse((await events.next()).value[0])
   const {version}=await read()
-  return {ws,read,send:m=>ws.send(JSON.stringify({version,build:'000000000003',...m}))}
+  return {ws,read,send:m=>ws.send(JSON.stringify({version,build:'000000000004',...m}))}
  }
  const a=await connect(),b=await connect()
  a.send({t:'create'})
  const {code}=await a.read()
  assert.match(code,/^[A-HJ-NP-Z2-9]{6}$/)
- b.send({t:'join',code,build:'000000000004'})
- assert.equal((await b.read()).t,'error')
+ b.send({t:'join',code,build:'000000000003'})
+ const rejected=await b.read()
+ assert.equal(rejected.t,'error')
+ assert.match(rejected.msg,/版本不同.*原版.*Mod/)
  b.send({t:'join',code})
  for(const side of [a,b]){
   assert.equal((await side.read()).paired,true)
   const peer=await side.read()
   assert.equal(peer.relay,true)
   assert.ok(peer.ice[0].credential)
+ }
+ for(const [from,to,type,choice] of [[a,b,'offer','p2p'],[b,a,'answer','relay']]){
+  const marker={type,sdp:'dvn-route/1 '+choice}
+  from.send({t:'signal',value:{...marker,unrelated:'must be discarded'}})
+  assert.deepEqual((await to.read()).value,marker)
  }
  const offer={type:'offer',sdp:'session description'}
  a.send({t:'signal',value:offer})

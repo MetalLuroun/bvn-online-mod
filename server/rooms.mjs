@@ -33,7 +33,7 @@ function handle(p,m,rooms,opts){
   if(m.t==='join'){
    const r=typeof m.code==='string'?rooms.get(m.code):null
    if(!r||r.players[1])return reject(p,'找不到空闲房间，请核对房间码。')
-   if(r.build!==m.build)return reject(p,'客户端版本不同，请使用房主分享的同一个客户端文件。')
+   if(r.build!==m.build)return reject(p,'版本不同，请核对双方的原版完整版本号和 Mod 版本。')
    r.players[1]=p;p.room=r;p.seat=1
    p.ready=p.loaded=false
    overview(r)
