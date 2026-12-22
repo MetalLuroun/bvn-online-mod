@@ -6,6 +6,9 @@ mkdir -p out
 compiler() {
     tool=$1
     shift
+    if [ "$tool" = mxmlc ] && [ -n "${BVN_RELEASE_DATE:-}" ]; then
+        set -- "-metadata.date=$BVN_RELEASE_DATE" "$@"
+    fi
     java -Xmx750m -Djava.awt.headless=true -Dapplication.home="$FLEX_HOME" -jar "$FLEX_HOME/lib/$tool.jar" +configname=air -swf-version=50 -debug=false -optimize=true "$@"
 }
 compiler compc -source-path=menu/external -include-classes net.play5d.game.bvn.win.GameInterfaceManager net.play5d.game.bvn.win.input.GameSocketInput -output=out/menu-api.swc

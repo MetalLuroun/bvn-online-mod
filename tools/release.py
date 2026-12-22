@@ -4,23 +4,27 @@ Source inputs are explicit. No directory walk can pick up a local game,
 server.txt, private keys, a runtime, a debug client or the user's save.
 """
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import os
 from pathlib import Path
 import subprocess
 import zipfile
-from check_release import check, public_bytes
+import zlib
+from check_release import check, public_bytes, swf_code
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "out"
 VERSION = "0.5.0"
+RELEASE_DATE = datetime(2026, 12, 22, tzinfo=timezone.utc)
 CLIENT = "BVN-Online-3.8.8.zip"
 INSTALLER = "BVN-Server-Setup.sh"
 SERVER_INPUTS = (
     "index.mjs", "rooms.mjs", "health.mjs", "package-lock.json",
     "turnserver.conf.in", "systemd/bvn-turn.service", "systemd/bvn-signal.service",
 )
-WINDOWS = dict(os.environ, GOOS="windows", GOARCH="amd64", CGO_ENABLED="0", WINE_COMPAT="1")
+WINDOWS = dict(os.environ, GOOS="windows", GOARCH="amd64", CGO_ENABLED="0", WINE_COMPAT="1",
+               BVN_RELEASE_DATE=RELEASE_DATE.date().isoformat())
 HOME = "https://github.com/MetalLuroun/bvn-online-mod"
 
 
@@ -71,7 +75,10 @@ def notices():
 
 
 def put(z, name, data, executable=False):
-    member = zipfile.ZipInfo(name, (2026, 12, 22, 0, 0, 0))
+    if name.endswith(".swf"):
+        body = swf_code(data, int(RELEASE_DATE.timestamp()) * 1000)
+        data = b"CWS" + data[3:8] + zlib.compress(body, level=9)
+    member = zipfile.ZipInfo(name, RELEASE_DATE.timetuple()[:6])
     member.create_system = 3
     member.external_attr = (0o100755 if executable else 0o100644) << 16
     z.writestr(member, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)

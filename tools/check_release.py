@@ -24,7 +24,7 @@ CODE_TAGS = {0, 1, 9, 41, 43, 65, 69, 76, 77, 82}
 BEARER = re.compile(rb"(?i)https?://[^/\s\x00]{1,254}/[a-f0-9]{36}/|-----BEGIN [A-Z ]*PRIVATE KEY-----")
 
 
-def swf_code(data):
+def swf_code(data, release_ms=None):
     if len(data) < 10 or data[:3] not in (b"FWS", b"CWS"):
         raise ValueError("Unknown SWF format")
     body = data[8:]
@@ -46,6 +46,12 @@ def swf_code(data):
             pos += 4
         if tag not in CODE_TAGS:
             raise ValueError("Unexpected resource tag %d in code-only SWF" % tag)
+        if tag == 41 and release_ms is not None:
+            # ProductInfo ends with a UI64 compile timestamp. Leave all
+            # metadata preceding the time, tag lengths and bytecode intact.
+            if size != 26:
+                raise ValueError("Unknown Flex ProductInfo format")
+            body = body[:pos+18] + struct.pack("<Q", release_ms) + body[pos+26:]
         pos += size
         script |= tag == 82
         if tag == 0:

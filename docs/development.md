@@ -26,7 +26,7 @@ python3 tools/check_release.py out/release/BVN-Online-3.8.8.zip
 
 Windows 构建使用 `GOOS=windows GOARCH=amd64 CGO_ENABLED=0`。默认使用 `tools/win_overlay.py` 在 `out` 下生成 Go 1.26 的临时编译覆盖文件。仅当两个可选的 UDP 错误上报选项返回 WSAEOPNOTSUPP 时才保留系统默认行为，其他错误仍会返回。它不修改本机 GOROOT。只需要普通 Windows 构建时，可运行 `GOOS=windows GOARCH=amd64 WINE_COMPAT=0 ./build.sh`。
 
-发布检查器限制 ZIP 文件名、普通文件类型和 SWF 标签。它会拒绝预配置的包、包含媒体资源标签的 SWF、已知格式的邀请链接以及构建路径。发布前还需检查 Git 变更和构建日志，避免出现私有信息。`out/menu-api.swc` 仅供编译，`out/Arena.swf` 仅用于旧的开发入口。它们均不随玩家包分发。
+打包时将 ZIP 时间、Flex 元数据日期和 SWF 的 ProductInfo 编译时间统一到 `tools/release.py` 中的版本日期。比较构建结果时请使用相同的工具链、依赖和压缩库。发布检查器限制 ZIP 文件名、普通文件类型和 SWF 标签。它会拒绝预配置的包、包含媒体资源标签的 SWF、已知格式的邀请链接以及构建路径。发布前还需检查 Git 变更和构建日志，避免出现私有信息。`out/menu-api.swc` 仅供编译，`out/Arena.swf` 仅用于旧的开发入口。它们均不随玩家包分发。
 
 ## 测试
 
