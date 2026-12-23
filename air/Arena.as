@@ -159,7 +159,7 @@ package {
                 }
                 if(leaving||!attempt)return;
                 switch(m.t){
-                case "tick":case "nativeState":case "drain":match.confirm(m);break;
+                case "pair":case "tick":case "drain":match.confirm(m);break;
                 case "room":
                     ui.code=m.code;
                     if(ui.lead&&!match.active){
@@ -176,7 +176,7 @@ package {
                     break;
                 case "stats":
                     ui.routes.route=String(m.route);ui.routes.variation=int(m.variation);
-                    ui.rtt=int(m.ms);ui.ping();break;
+                    ui.rtt=int(m.ms);match.ping=ui.rtt;match.linkName=ui.routes.nameOfRoute;ui.ping();break;
                 case "dial":match.dial(int(m.tcp),int(m.udp));break;
                 case "detached":
                     if(nextBind<0)nextBind=getTimer()+480;

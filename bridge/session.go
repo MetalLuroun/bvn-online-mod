@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/binary"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"time"
@@ -36,9 +35,11 @@ type message struct {
 	Qi           float64      `json:"qi,omitempty"`
 	Zoom         int          `json:"zoom,omitempty"`
 	Flags        uint32       `json:"flags,omitempty"`
+	Face         uint32       `json:"face,omitempty"`
 	Picks        uint32       `json:"picks,omitempty"`
 	Seq          uint32       `json:"seq,omitempty"`
 	Pads         uint32       `json:"pads,omitempty"`
+	Buffer       uint32       `json:"buffer,omitempty"` // local keys command only
 	Pixels       uint8        `json:"pixels,omitempty"`
 	Contact      uint32       `json:"contact,omitempty"`
 }
@@ -56,6 +57,12 @@ func selection(m message, host bool) (message, bool) {
 		return v, !host
 	case "return", "back":
 		return v, true
+	case "cursor":
+		// Preview only. High 16 bits are the local match number, low bits
+		// are fighter (1) or assist (2). Never transmit a choice or a seat.
+		v.Seq, v.Picks, v.Face = m.Seq, m.Picks, m.Face
+		stage := v.Seq & 65535
+		return v, v.Seq>>16 > 0 && (stage == 1 || stage == 2) && v.Picks>>16 <= 4095 && v.Picks&65535 <= 1023
 	case "loaded":
 		v.Picks = m.Picks
 		return v, v.Picks != 0
@@ -102,8 +109,10 @@ func runRoom(ctx context.Context, opts roomOptions, in <-chan message, send noti
 	var serverReady, guestReady, connected bool
 	var returning, localClosed, remoteClosed bool
 	var returnDeadline time.Time
+	var inputs inputClock
 	beginReturn := func() {
 		returning = true
+		inputs = inputClock{}
 		returnDeadline = time.Now().Add(16 * time.Second)
 	}
 	resetGame := func() {
@@ -167,6 +176,15 @@ func runRoom(ctx context.Context, opts roomOptions, in <-chan message, send noti
 				return e
 			}
 
+		case <-inputs.wake:
+			payload, err := inputs.next()
+			if err != nil {
+				return err
+			}
+			if err = l.writePeer(inputs.channel(), payload); err != nil {
+				return err
+			}
+			inputs.deliver(send)
 		case cmd, ok := <-in:
 			if !ok || cmd.T == "leave" {
 				return nil
@@ -175,6 +193,28 @@ func runRoom(ctx context.Context, opts roomOptions, in <-chan message, send noti
 				continue
 			}
 			if returning && cmd.Step != "back" {
+				continue
+			}
+			if cmd.T == "keys" {
+				before := inputs.buffer
+				if err := inputs.sample(cmd); err != nil {
+					return err
+				}
+				if inputs.buffer < before {
+					inputs.deliver(send)
+				}
+				continue
+			}
+			if cmd.T == "halt" {
+				if cmd.Seq == inputs.turn && inputs.active {
+					if inputs.local&turnMask > 1 && inputs.channel() != controlLabel {
+						if err := l.writePeer(controlLabel, inputs.packet()); err != nil {
+							return err
+						}
+					}
+					inputs.active = false
+					inputs.wake = nil
+				}
 				continue
 			}
 			if cmd.T == "played" {
@@ -186,6 +226,12 @@ func runRoom(ctx context.Context, opts roomOptions, in <-chan message, send noti
 			if cmd.T == "tick" {
 				if !l.lead || game.udp == nil {
 					return errLink
+				}
+				if cmd.Seq&turnMask == 1 {
+					if err := inputs.start(game.round, cmd.Seq, time.Now(), 0, true); err != nil {
+						return err
+					}
+					inputs.schedule()
 				}
 				packet, err := encodeTick(game.round, cmd)
 				if err != nil {
@@ -227,13 +273,23 @@ func runRoom(ctx context.Context, opts roomOptions, in <-chan message, send noti
 				if returning {
 					continue
 				}
+				if len(ev.Data) > 0 && ev.Data[0] == packetInput {
+					if game.udp == nil {
+						continue
+					}
+					if err := inputs.ingest(ev.Data); err != nil {
+						return err
+					}
+					inputs.deliver(send)
+					continue
+				}
 				if len(ev.Data) <= 4 || game.udp == nil || binary.BigEndian.Uint32(ev.Data) != game.round {
 					continue
 				}
 				if err := game.incoming.accept(game.round, ev.Data, func(data []byte) error {
 					if !l.lead && len(data) == 22 && data[0] == 2 && data[1] == 10 {
 						observePacket("rx", game.round, data)
-						send(message{T: "nativeState", Text: hex.EncodeToString(data[1:])})
+						// Only paired game-frame state can be applied by the guest.
 						return nil
 					}
 					return game.recvUDP(data)
@@ -254,6 +310,14 @@ func runRoom(ctx context.Context, opts roomOptions, in <-chan message, send noti
 					return errLink
 				}
 				switch b[0] {
+				case packetInput:
+					if returning || game.udp == nil {
+						continue
+					}
+					if err := inputs.ingest(b); err != nil {
+						return err
+					}
+					inputs.deliver(send)
 				case packetTick:
 					if returning || game.udp == nil {
 						continue
@@ -266,6 +330,12 @@ func runRoom(ctx context.Context, opts roomOptions, in <-chan message, send noti
 						return err
 					}
 					if m.Seq != 0 {
+						if m.Seq&turnMask == 1 {
+							if err = inputs.start(game.round, m.Seq, time.Now(), rtt, false); err != nil {
+								return err
+							}
+							inputs.schedule()
+						}
 						control.through = m.Seq
 						send(m)
 					}

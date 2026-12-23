@@ -12,6 +12,7 @@
 | `crossover/` | macOS 可选启动工具。在本机应用支持目录创建独立的 AIR 描述文件和原版启动器副本，通过 AIR 流读取游戏自带入口，规避部分 Wine 环境上虚拟入口大小异常。 |
 | `server/` | 房间码、客户端版本匹配、线路协商、临时 TURN 凭据和一键安装器源码。 |
 | `tools/` | 固定清单打包、许可证汇总、单文件开服脚本生成及公开 ZIP 检查。 |
+| [`experimental/motion/`](../experimental/motion/README.md) | 独立的离线补帧算法与 AIR 显示层源码。需开发者自行准备本地输入。玩家插件不编译这个目录。 |
 
 ## 构建发布文件
 
@@ -35,6 +36,7 @@ Windows 构建使用 `GOOS=windows GOARCH=amd64 CGO_ENABLED=0`。默认使用 `t
 ```sh
 (cd bridge && go vet ./... && go test -race ./...)
 (cd server && npm ci --ignore-scripts && npm test)
+node --test experimental/motion/motion.test.mjs
 bash -n server/setup.sh
 bash -n crossover/Start-CrossOver.command
 ```

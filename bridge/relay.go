@@ -24,7 +24,7 @@ import (
 
 const (
 	serverVersion = "dvn-02"
-	defaultBuild  = "000000000105"
+	defaultBuild  = "000000000106"
 	controlLabel  = "dvn-room"
 	datagramLabel = "dvn-frames"
 	maxMessage    = 12288

@@ -150,7 +150,7 @@ func serveUI(rd io.Reader, wr io.Writer, settings clientSettings, sameHost bool)
 				}
 			case "quit":
 				return
-			case "phase", "tick", "played":
+			case "phase", "tick", "played", "keys", "halt":
 				if input != nil {
 					select {
 					case input <- m:

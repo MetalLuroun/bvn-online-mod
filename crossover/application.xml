@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <application xmlns="http://ns.adobe.com/air/application/50.2">
   <id>org.bvnonline.CrossOver</id>
-  <versionNumber>0.5.0</versionNumber>
+  <versionNumber>0.6.0</versionNumber>
   <filename>BVN-Online</filename>
   <allowMultipleInstances>false</allowMultipleInstances>
   <initialWindow>

@@ -7,6 +7,9 @@ import {WebSocket} from 'ws'
 import {attachRooms} from './rooms.mjs'
 
 test('invite, version rejection, TURN credentials, preference exchange, offer and teardown', {timeout:5000},async t=>{
+ let clock=Date.now()
+ t.mock.method(Date,'now',()=>clock)
+ t.mock.timers.enable({apis:['setInterval']})
  const server=createServer()
  const {wss}=attachRooms(server,{prefix:'/test/',secret:randomBytes(32),port:3478})
  server.listen(0,'127.0.0.1')
@@ -19,10 +22,20 @@ test('invite, version rejection, TURN credentials, preference exchange, offer an
   const {version}=await read()
   return {ws,read,send:m=>ws.send(JSON.stringify({version,build:'000000000004',...m}))}
  }
- const a=await connect(),b=await connect()
+ async function heartbeatAfterDay(){
+  clock+=86400000
+  const clients=[...wss.clients]
+  const replies=clients.map(ws=>once(ws,'pong'))
+  t.mock.timers.tick(15000)
+  for(const ws of clients)assert.equal(ws.readyState,WebSocket.OPEN,'a responsive room must not expire')
+  await Promise.all(replies)
+ }
+ const a=await connect()
  a.send({t:'create'})
  const {code}=await a.read()
  assert.match(code,/^[A-HJ-NP-Z2-9]{6}$/)
+ await heartbeatAfterDay()
+ const b=await connect()
  b.send({t:'join',code,build:'000000000003'})
  const rejected=await b.read()
  assert.equal(rejected.t,'error')
@@ -33,7 +46,9 @@ test('invite, version rejection, TURN credentials, preference exchange, offer an
   const peer=await side.read()
   assert.equal(peer.relay,true)
   assert.ok(peer.ice[0].credential)
+  assert.equal(Number(peer.ice[0].username.split(':')[0]),Math.floor(clock/1000)+3600)
  }
+ await heartbeatAfterDay()
  for(const [from,to,type,choice] of [[a,b,'offer','p2p'],[b,a,'answer','relay']]){
   const marker={type,sdp:'dvn-route/1 '+choice}
   from.send({t:'signal',value:{...marker,unrelated:'must be discarded'}})

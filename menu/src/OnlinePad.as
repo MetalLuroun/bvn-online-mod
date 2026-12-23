@@ -15,6 +15,9 @@ package {
             if(host)clock.one=clock.two=int(clock.settings.LOCK_KEYFRAME)-1;
             return super.getSocketData();
         }
+        // Only the host's before-render commit uses this path. The native
+        // three-frame collector keeps its separate cache and pacing duties.
+        public function applyFrame(mask:int):void{super.setSocketData(mask)}
         override public function setSocketData(msg:int):void{
             if(host?clock.one>0:clock.two>0){
                 if(host)clock.one--;else clock.two--;

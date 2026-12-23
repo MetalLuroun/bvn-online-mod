@@ -1,7 +1,10 @@
-BVN Online Mod 0.5.0  |  竞技版 3.8.8 系列  |  非官方联机扩展
+BVN Online Mod 0.6.0  |  竞技版 3.8.8 系列  |  非官方联机扩展
 
 1. 安装
-准备完整的 Windows 版游戏。已用 3.8.8.6 测试，两人请使用同一小版本和同一版 Mod。
+原版官网下载 https://bvn-sports.com/
+在“游戏下载”中选综合下载，提取码以官网为准。找 Windows 竞技版 3.8.8.6 完整包。
+例如 死神vs火影_竞技版 3.8.8.6.exe。旧版人物补充包不能单独启动，手机 APK 和网页版无法安装本插件。
+安装或解压原版，先确认能启动。核对 version.json 中的 version，两人请使用同一小版本、角色包和 Mod。
 关闭游戏。把压缩包里的 assets 和 BVN-Online 两个文件夹拖到 Bleach vs. Naruto.exe 所在目录。
 遇到同名文件夹选“合并”。保留游戏原有的 assets 内容。不要把整个 ZIP 或外层文件夹放进去。
 检查以下文件位置，再双击原游戏的 Bleach vs. Naruto.exe。
@@ -13,7 +16,7 @@ BVN Online Mod 0.5.0  |  竞技版 3.8.8 系列  |  非官方联机扩展
     BVN-Online\MenuAddon.swf
 
 2. 第一次联机
-在标题选 ONLINE PLAY。两人看一下服务器编号是否一致。
+在标题选 ONLINE PLAY。两人需要同一台服务器，核对八位服务器编号。网页大厅房间码与本插件不互通。
 如果尚未配置，向服主要以 BVN1| 开头的整行连接码，复制后在联机菜单按 V。下次会自动记住。
 也可以把服主给的 bvn-server.txt 放进 BVN-Online 后重开游戏。有这个文件时按 V 只临时切换。
 连接码能让持有人使用服务器，请只向可信好友私发。公开下载包不含公共服务器或邀请。
@@ -21,7 +24,13 @@ BVN Online Mod 0.5.0  |  竞技版 3.8.8 系列  |  非官方联机扩展
 3. 开一局
 房主选 START A GAME，点击六位房间码复制，发给好友。
 好友选 JOIN A GAME，输入六位码，回车。等双方连接成功，房主按 J 或点击 START。
-双方使用各自的 1P 按键。对战中三秒内按两次 F2 可一起回到房间。F11 切换全屏。
+双方都要使用 0.6.0。两人用各自的 1P 键位，房主控制蓝色 1P，好友控制粉色 2P。
+两边同时选主战，分别确认后再各选援护，房主选地图。对战中三秒内按两次 F2 可一起回到房间。
+按 F8 开关本机延迟统计，F11 切换全屏。部分 Mac 键盘需要同时按住 fn。
+F9 只调本机缓冲，默认 0 帧，按下后依次切到 1、2、3、0 帧。抖动频繁可先试 1 帧。
+每帧约 33 毫秒，网络等待计入缓冲。退出房间后恢复默认。
+RTT 为网络往返耗时。按键和 P95 为最近最多 60 次按下到游戏采用的中位数和第 95 百分位，单位为毫秒。
+卡顿为最近最多 150 个游戏帧间隔中，超过 100 毫秒的次数。遇到延迟可分别试 R 和 P。
 默认 R 仅中转。双方都按 P 才会尝试直连，并互相看到内外网 IP。建连失败会尝试中转。
 N 检测网络。I 显示公网 IP 八秒。检测或尝试直连会向外部 STUN 节点查询地址。
 
@@ -33,5 +42,6 @@ Mac 使用 CrossOver 和 Windows 游戏时，请手动把 BvnOnline.swf 放进�
 再放入 BVN-Online 文件夹并运行其中的 Start-CrossOver.command。不要让 Finder 替换整个 assets。
 
 本包只含联机扩展和相关说明。游戏本体、素材和运行时需自行准备。
-GPL-3.0-or-later  |  源码、开服和排错说明
-https://github.com/MetalLuroun/bvn-online-mod/tree/v0.5.0
+GPL-3.0-or-later  |  同版源码 https://github.com/MetalLuroun/bvn-online-mod/tree/v0.6.0
+项目主页和开服说明
+https://github.com/MetalLuroun/bvn-online-mod

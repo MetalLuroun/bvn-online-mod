@@ -2,6 +2,8 @@
 
 一台机器即可提供好友房间、版本匹配、P2P 协商和 TURN 中转。两边的游戏资源都由客户端读取。主机无需安装游戏、Flash、AIR 或图形界面。
 
+本版房间没有固定时限。只要房主在线并保持连接，等好友、选人和再战都不会因为房间开得久而断开。每回合的战斗时间仍由原版规则决定。已经安装旧版的服主可在无人对战时用本版脚本更新，客户端不用重装。仅更新客户端不会移除旧服务的时限。
+
 ## 首次安装
 
 脚本已在 **Debian 12** 和 **Ubuntu Server 24.04** 验证。支持使用 systemd 的 Debian 12+ 和 Ubuntu 24.04+。建议选择独立的固定 IPv4 主机，确保系统时间准确，并允许服务器访问系统软件源和 `registry.npmjs.org`。安装需管理员权限。脚本不会改变安全组、主机防火墙、SSH 或系统信任库。
@@ -25,7 +27,7 @@ sudo bash BVN-Server-Setup.sh
 也可从服务器终端完整下载、查看和校验。第一行固定到当前版本，便于核对下载内容。
 
 ```bash
-base=https://github.com/MetalLuroun/bvn-online-mod/releases/download/v0.5.0
+base=https://github.com/MetalLuroun/bvn-online-mod/releases/download/v0.6.0
 curl -fL "$base/BVN-Server-Setup.sh" -o BVN-Server-Setup.sh &&
 curl -fL "$base/SHA256SUMS.txt" -o SHA256SUMS.txt &&
 grep '  BVN-Server-Setup.sh$' SHA256SUMS.txt | sha256sum --check - &&

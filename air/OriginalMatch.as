@@ -15,10 +15,11 @@ package {
         private var entered:Boolean,joined:Boolean,peerOnline:Boolean;
         private var rules:BattleRules,rulesReady:Boolean,blocked:Dictionary;
         private var priorPads:Array,guarded:Object;
-        private var clock:ConfirmedInput;
+        private var clock:ConfirmedInput,picker:OnlineSelection;
         private var loadAt:int,fullAt:int,loaded:uint,peerLoaded:uint,orderSent:Boolean;
         public var main:*,stages:*,gd:*,room:*,lead:Boolean,started:Boolean,active:Boolean;
         public var ready:Boolean;
+        public var ping:int=-1,linkName:String="联机";
         public function OriginalMatch(g:Loader,s:Function,n:Function,open:Function){
             view=g;send=s;notify=n;onMenu=open;
             addon.contentLoaderInfo.addEventListener(Event.COMPLETE,install);
@@ -105,6 +106,7 @@ package {
             if(lead)host.ownerName=profile.playerName;
             side=api(lead?".win.ctrls::LANServerCtrl":".win.ctrls::LANClientCtrl").I;
             clock=new ConfirmedInput(this,send,notify);
+            picker=new OnlineSelection(this,send);
             listen(true);
             if(lead){
                 swapPads(true);
@@ -171,6 +173,7 @@ package {
             if(e.type==events.GAME_START||e.type==events.ROUND_START)clock.begin();
             if(e.type==events.ROUND_END||e.type==events.GAME_END)clock.end();
             if(e.type==events.FIGHT_LOADING){loadAt=getTimer();fullAt=0;loaded=0;orderSent=false}
+            if(e.type==events.SELECT_MAP&&picker)picker.map();
             if(e.type==events.SELECT_FIGHTER_INDEX)orderSent=true;
             if(e.type==events.GAME_START){loadAt=0;peerLoaded=0;notify("live","")}
         }
@@ -184,6 +187,7 @@ package {
         public function peer(m:Object):void{
             if(disposed||!active)return;
             var id:String=m.step;
+            if(id=="cursor"){if(picker)picker.receive(m);return}
             if(id=="entered"&&lead&&!entered){entered=true;send(BattleRules.read(gd.config))}
             if(id=="rules"&&!lead&&entered&&!rulesReady){
                 rules.apply(m);
@@ -267,6 +271,7 @@ package {
             if(!active)return;
             disposed=true;active=false;started=false;
             listen(false);
+            if(picker){picker.dispose();picker=null}
             if(clock){clock.dispose();clock=null}
             // Leaving an idle room already closes its owner/client in the
             // original LANRoomState destructor. Closing twice raises #2002.

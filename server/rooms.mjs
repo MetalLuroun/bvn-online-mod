@@ -102,8 +102,9 @@ export function attachRooms(server,opts){
   for(const [k,v] of ips)if(!v.live&&now-v.start>60000)ips.delete(k)
   for(const ws of wss.clients){
    const p=ws.dvn
+   // Only unseated connections have a deadline. A seated host can wait
+   // indefinitely, and both seats stay open while heartbeats succeed.
    if(!p.alive||(!p.room&&now-p.since>30000)){ws.terminate();continue}
-   if(now-p.since>3300000){send(p,{t:'closed',msg:'房间已到时，请重新创建。'});ws.close(1000);continue}
    p.alive=false;ws.ping()
   }
  },15000)

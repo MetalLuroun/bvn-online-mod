@@ -52,3 +52,33 @@ func TestBattleRuleDirectionAndBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveSeatMessages(t *testing.T) {
+	for _, lead := range []bool{true, false} {
+		v := message{T: "phase", Step: "cursor", Seq: 1<<16 | 1, Picks: 75<<16 | 20, TCP: 80, Text: "forbidden", Pads: 32}
+		clean, ok := selection(v, lead)
+		if !ok || clean != (message{T: "phase", Step: "cursor", Seq: v.Seq, Picks: v.Picks}) {
+			t.Fatal("cursor preview must not send controls")
+		}
+		for _, bad := range []message{
+			{T: "phase", Step: "cursor", Seq: 1, Picks: 75<<16 | 20},
+			{T: "phase", Step: "cursor", Seq: 1<<16 | 3},
+			{T: "phase", Step: "cursor", Seq: 1<<16 | 2, Picks: 4096 << 16},
+			{T: "phase", Step: "cursor", Seq: 1<<16 | 2, Picks: 1024},
+			{T: "phase", Step: "pad", Seq: 0},
+			{T: "phase", Step: "pad", Seq: 4096},
+			{T: "phase", Step: "pad", Seq: 1, Pads: 1024},
+		} {
+			if _, ok := selection(bad, lead); ok {
+				t.Fatal("invalid live message accepted", bad)
+			}
+		}
+		for mask := uint32(0); mask < 1024; mask++ {
+			control := message{T: "phase", Step: "pad", Seq: 1, Pads: mask}
+			got, ok := selection(control, lead)
+			if ok || got != (message{}) {
+				t.Fatal("wrong sender or mask", lead, mask)
+			}
+		}
+	}
+}

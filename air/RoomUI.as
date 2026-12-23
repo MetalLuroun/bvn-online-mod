@@ -143,7 +143,8 @@ package {
             current.input_chart.addEventListener(FocusEvent.FOCUS_OUT,blur);
             ping();
             match.room.pushChart(lead?"分享房间码，好友加入后按 J 或点 START。":"沿用房主规则，离房后恢复。等待房主开始。",null);
-            match.room.pushChart("双方用本机 1P 按键，连按两次 F2 回房。",null);
+            match.room.pushChart("房主选 1P，客机选 2P，各用本机 1P 按键。",null);
+            match.room.pushChart("F8 看延迟，F9 调缓冲，双击 F2 回房。",null);
             stage.focus=stage;
         }
         private function blur(e:Event):void{if(current)match.input.clearInput()}

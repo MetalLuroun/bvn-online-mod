@@ -15,8 +15,8 @@ from check_release import check, public_bytes, swf_code
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "out"
-VERSION = "0.5.0"
-RELEASE_DATE = datetime(2026, 12, 22, tzinfo=timezone.utc)
+VERSION = "0.6.0"
+RELEASE_DATE = datetime(2026, 12, 23, tzinfo=timezone.utc)
 CLIENT = "BVN-Online-3.8.8.zip"
 INSTALLER = "BVN-Server-Setup.sh"
 SERVER_INPUTS = (

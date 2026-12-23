@@ -17,3 +17,7 @@ bvn-server.txt
 *.tar.gz
 __pycache__/
 release/
+*.bin
+*.pc
+*.raw
+experimental/motion/local/

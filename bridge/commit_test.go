@@ -119,3 +119,29 @@ func TestControlWaitsForPlayback(t *testing.T) {
 		t.Fatal("duplicated result")
 	}
 }
+
+func TestStateMustBelongToItsConfirmedTick(t *testing.T) {
+	for _, c := range []uint32{0, 400<<16 | 1710} {
+		v := message{T: "tick", Seq: 1<<20 | 12, Pads: 32, Contact: c, Text: "0a000c015a03e8012c027001f403e8012c028001f4"}
+		raw, err := encodeTick(1, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := decodeTick(1, raw)
+		if err != nil || got != v {
+			t.Fatal("checkpoint not preserved", got, err)
+		}
+		raw[len(raw)-19]++
+		if _, err = decodeTick(1, raw); err == nil {
+			t.Fatal("stale checkpoint accepted")
+		}
+		v.Seq += 12
+		if _, err = encodeTick(1, v); err == nil {
+			t.Fatal("wrong tick")
+		}
+		v.Text = "unexpected data"
+		if _, err = encodeTick(1, v); err == nil {
+			t.Fatal("arbitrary payload")
+		}
+	}
+}
